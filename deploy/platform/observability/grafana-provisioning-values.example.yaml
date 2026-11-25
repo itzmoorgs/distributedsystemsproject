@@ -1,0 +1,39 @@
+# Overlay for the locally pinned LGTM chart. Merge into the complete live values.
+grafana:
+  admin:
+    existingSecret: lgtm-grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: distributed-three-tier
+          orgId: 1
+          folder: Distributed system
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/distributed-three-tier
+  extraConfigmapMounts:
+    - name: grafana-alert-provisioning
+      mountPath: /etc/grafana/provisioning/alerting
+      configMap: grafana-alert-provisioning
+      readOnly: true
+    - name: grafana-dashboard-json
+      mountPath: /var/lib/grafana/dashboards/distributed-three-tier
+      configMap: grafana-dashboard-store-overview
+      readOnly: true
+mimir:
+  enabled: true
+  minio:
+    enabled: true
+    existingSecret: mimir-minio-credentials
+tempo:
+  traces:
+    otlp:
+      http:
+        enabled: true
+      grpc:
+        enabled: true

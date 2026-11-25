@@ -1,0 +1,28 @@
+﻿# Configuracao local / test-only para Minikube (sem senhas em texto puro)
+# Ajuste as chaves conforme o chart oficial da versao escolhida com o instrutor
+storage:
+note: "local/test-only on Minikube"
+storageClassName: standard
+
+resources:
+indexer:
+requests:
+  cpu: 250m
+  memory: 1Gi
+limits:
+  cpu: 1000m
+  memory: 2Gi
+manager:
+requests:
+  cpu: 250m
+  memory: 512Mi
+limits:
+  cpu: 1000m
+  memory: 1Gi
+dashboard:
+requests:
+  cpu: 100m
+  memory: 512Mi
+limits:
+  cpu: 500m
+  memory: 1Gi

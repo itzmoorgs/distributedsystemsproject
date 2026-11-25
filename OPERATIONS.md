@@ -103,3 +103,20 @@ The `store_app` user has `readWrite` permissions on the `store_reviews` database
 
 The MongoDB ping returned `{ ok: 1 }`.
 
+## LGTM Stack (Helm)
+
+- **Chart:** `grafana/lgtm-distributed`
+- **Versao fixada:** `3.0.1`
+- **Values:** `deploy\platform\observability\values-lgtm.yaml`
+
+### Instalar ou atualizar
+
+helm upgrade --install lgtm grafana/lgtm-distributed --namespace observability --create-namespace --version 3.0.1 -f deploy\platform\observability\values-lgtm.yaml
+### Acesso local (port-forward)
+
+kubectl port-forward -n observability svc/lgtm-grafana 3001:80
+- **URL:** http://localhost:3001
+- **Usuario:** admin
+- **Senha:** read the `admin-password` key from Kubernetes Secret `lgtm-grafana-admin`; never put the value in Git or screenshots.
+
+The checked-in Helm values reference Secret `lgtm-grafana-admin`. Create or rotate it locally using a private PowerShell session; do not paste a password into `values-lgtm.yaml`.

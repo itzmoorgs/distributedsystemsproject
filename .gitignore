@@ -17,12 +17,36 @@ credentials.json
 *.crt
 *.cer
 
+# Local dependency and downloaded tool directories.
+**/node_modules/
+terraform_*_windows_amd64/
+lgtm-distributed-*.tgz
+
+# Local Kubernetes image archives and generated migration renders.
+evidence/*.tar
+evidence/k8s-*-rendered.yaml
+evidence/lgtm-current-values.yaml
+evidence/lgtm-current-manifest.yaml
+**/grafana-values.local.yaml
+**/lgtm-values.local.yaml
+**/mimir-minio-secret.yaml
+
 # Local database exports and backups.
 *.sql.gz
 *.dump
 *.bak
 backups/
 **/backups/
+
+# Terraform local state, provider cache, and plan artifacts.
+**/.terraform/**
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.*
+terraform.tfvars
+*.auto.tfvars
+!*.example.tfvars
 
 # macOS metadata and local scratch files.
 .DS_Store

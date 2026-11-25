@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: store-api-config
+data:
+  DB_HOST: database-proxy
+  DB_PORT: "3306"
+  DB_NAME: store
+  DB_POOL_LIMIT: "10"
+  MONGO_HOST: mongodb
+  MONGO_PORT: "27017"
+  MONGO_DB: store_reviews
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD_ENABLED: "false"
+  CACHE_TTL_SECONDS: "60"
+  CACHE_LOCK_SECONDS: "10"
+  CACHE_WAIT_MILLISECONDS: "1500"
+  OTEL_ENABLED: "false"

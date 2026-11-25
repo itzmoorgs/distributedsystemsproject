@@ -1,0 +1,61 @@
+grafana:
+  enabled: true
+  admin:
+    existingSecret: lgtm-grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Loki
+          uid: loki
+          type: loki
+          access: proxy
+          url: http://lgtm-loki-gateway.observability.svc.cluster.local
+          isDefault: false
+        - name: Tempo
+          uid: tempo
+          type: tempo
+          access: proxy
+          url: http://lgtm-tempo-query-frontend.observability.svc.cluster.local:3200
+          isDefault: false
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: distributed-three-tier
+          orgId: 1
+          folder: Distributed system
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/distributed-three-tier
+  extraConfigmapMounts:
+    - name: grafana-alert-provisioning
+      mountPath: /etc/grafana/provisioning/alerting
+      configMap: grafana-alert-provisioning
+      readOnly: true
+    - name: grafana-dashboard-json
+      mountPath: /var/lib/grafana/dashboards/distributed-three-tier
+      configMap: grafana-dashboard-store-overview
+      readOnly: true
+loki:
+  enabled: true
+# Mimir is disabled in the local Minikube overlay because its bundled MinIO
+# image pull is rejected by the current registry path; avoid a crash-looping stack.
+mimir:
+  enabled: false
+tempo:
+  enabled: true
+  ingester:
+    replicas: 1
+  traces:
+    otlp:
+      http:
+        enabled: true
+      grpc:
+        enabled: true
+minio:
+  enabled: false

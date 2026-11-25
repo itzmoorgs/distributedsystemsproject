@@ -1,0 +1,20 @@
+# Secrets and local-only files must not enter Docker build contexts
+.env
+.env.*
+!.env.example
+secrets/
+**/secrets/
+
+# Local dependencies, tools, and build artifacts
+**/node_modules/
+terraform_*/
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+backups/
+**/backups/
+evidence/
+*.tar
+.DS_Store
+**/.DS_Store

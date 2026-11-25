@@ -1,0 +1,24 @@
+name: terraform
+
+on:
+  pull_request:
+    paths: ['infra/terraform/**']
+  push:
+    branches: [main]
+    paths: ['infra/terraform/**']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Format check
+        run: terraform fmt -check -recursive infra/terraform
+      - name: Validate dev configuration when initialized
+        working-directory: infra/terraform/envs/dev
+        run: |
+          if [ -f .terraform.lock.hcl ]; then terraform init -backend=false; terraform validate; else echo 'Provider not selected yet; Terraform validation is pending.'; fi

@@ -1,0 +1,86 @@
+﻿{
+  "title": "Store Dev - Observabilidade (5.10)",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "API Request Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+      "targets": [{ "expr": "sum(rate(http_requests_total{namespace=\"store-dev\",app=\"store-api\"}[5m]))" }]
+    },
+    {
+      "id": 2,
+      "title": "API Error Rate (5xx)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+      "targets": [{ "expr": "sum(rate(http_requests_total{namespace=\"store-dev\",app=\"store-api\",status=~\"5..\"}[5m]))" }]
+    },
+    {
+      "id": 3,
+      "title": "API p95 Latency",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace=\"store-dev\",app=\"store-api\"}[5m])) by (le))" }]
+    },
+    {
+      "id": 4,
+      "title": "Web / API Pod Restarts",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 6 },
+      "targets": [{ "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"store-dev\",pod=~\"store-api.*|store-web.*\"}) by (pod)" }]
+    },
+    {
+      "id": 5,
+      "title": "Web / API CPU Usage",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 6 },
+      "targets": [{ "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"store-dev\",pod=~\"store-api.*|store-web.*\"}[5m])) by (pod)" }]
+    },
+    {
+      "id": 6,
+      "title": "Web / API Memory Usage",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 6 },
+      "targets": [{ "expr": "sum(container_memory_working_set_bytes{namespace=\"store-dev\",pod=~\"store-api.*|store-web.*\"}) by (pod)" }]
+    },
+    {
+      "id": 7,
+      "title": "Galera Cluster Size / State",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 12 },
+      "targets": [{ "expr": "mysql_wsrep_cluster_size" }]
+    },
+    {
+      "id": 8,
+      "title": "Redis Cache Hits / Misses",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 12 },
+      "targets": [
+        { "expr": "rate(redis_keyspace_hits_total[5m])", "legendFormat": "Hits" },
+        { "expr": "rate(redis_keyspace_misses_total[5m])", "legendFormat": "Misses" }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "RabbitMQ Queue Depth / Unacked / DLQ",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 12 },
+      "targets": [
+        { "expr": "rabbitmq_queue_messages_ready", "legendFormat": "Ready" },
+        { "expr": "rabbitmq_queue_messages_unacknowledged", "legendFormat": "Unacked" },
+        { "expr": "rabbitmq_queue_messages{queue=~\".*dlq.*|.*DLQ.*\"}", "legendFormat": "DLQ" }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Worker Message Processing Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 12 },
+      "targets": [{ "expr": "sum(rate(rabbitmq_queue_messages_ack_total[5m]))" }]
+    }
+  ]
+}

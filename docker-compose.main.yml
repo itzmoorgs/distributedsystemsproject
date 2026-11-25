@@ -33,10 +33,12 @@ services:
     networks: [edge, application]
   web2:
     <<: *web
-    volumes: [./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro, ./web/site2:/usr/share/nginx/html:ro, ./web/catalog.js:/usr/share/nginx/catalog.js:ro, ./web/catalog.css:/usr/share/nginx/catalog.css:ro]
+    volumes: [./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro, ./web/site2:/usr/share/nginx/html:ro, ./web/catalog.js:/usr/share/nginx/catalog.js:ro, ./web/catalog.css:/usr/share/nginx/catalog.css:ro, ./web/otel.js:/usr/share/nginx/otel.js:ro]
+
   web3:
     <<: *web
-    volumes: [./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro, ./web/site3:/usr/share/nginx/html:ro, ./web/catalog.js:/usr/share/nginx/catalog.js:ro, ./web/catalog.css:/usr/share/nginx/catalog.css:ro]
+    volumes: [./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro, ./web/site3:/usr/share/nginx/html:ro, ./web/catalog.js:/usr/share/nginx/catalog.js:ro, ./web/catalog.css:/usr/share/nginx/catalog.css:ro, ./web/otel.js:/usr/share/nginx/otel.js:ro]
+
   application-lb-master:
     image: haproxy:3.2-alpine
     volumes: [./haproxy/application-master.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro]

@@ -1,0 +1,99 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-build-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            application/package-lock.json
+            worker/package-lock.json
+
+      - name: Install and validate API dependencies
+        working-directory: application
+        run: |
+          npm ci --omit=dev
+          npm ls --depth=0
+          node --check index.js
+          node --check init-db.js
+          node --check tracing.js
+
+      - name: Install and validate worker dependencies
+        working-directory: worker
+        run: |
+          npm ci --omit=dev
+          npm ls --depth=0
+          node --check worker.js
+          node --check tracing.js
+
+      - name: Check browser script syntax
+        run: node --check web/catalog.js && node --check web/otel.js && node --check web/otel-config.js
+
+      - name: Build API image
+        run: docker build -t store-api:${{ github.sha }} ./application
+
+      - name: Build web image
+        run: docker build -t store-web:${{ github.sha }} -f web/Dockerfile .
+
+      - name: Build worker image
+        run: docker build -t review-worker:${{ github.sha }} ./worker
+
+      - name: Render Kubernetes dev manifests
+        run: kubectl kustomize deploy/overlays/dev > k8s-dev-rendered.yaml
+
+      - name: Validate Kubernetes schemas
+        uses: docker://ghcr.io/yannh/kubeconform:latest
+        with:
+          args: -strict -summary k8s-dev-rendered.yaml
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform format check
+        run: terraform fmt -check -recursive infra/terraform
+
+      - name: Terraform validate
+        working-directory: infra/terraform/envs/dev
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Scan API image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: store-api:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Scan web image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: store-web:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Scan worker image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: review-worker:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH

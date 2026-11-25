@@ -1,0 +1,134 @@
+﻿apiVersion: 1
+groups:
+  - orgId: 1
+    name: store-dev-alerts
+    folder: Store Dev
+    interval: 1m
+    rules:
+      - uid: api-unavailable
+        title: API unavailable
+        condition: C
+        data:
+          - refId: A
+            queryType: ""
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { expr: "up{job=\"store-api\"}", refId: A }
+          - refId: C
+            queryType: ""
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              conditions:
+                - evaluator: { params: [1], type: "lt" }
+                  operator: { type: "and" }
+                  query: { params: ["A"] }
+                  type: "query"
+              refId: C
+        for: 1m
+
+      - uid: http-5xx-high
+        title: HTTP 5xx rate above SLO
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { expr: "sum(rate(http_requests_total{namespace=\"store-dev\",status=~\"5..\"}[5m]))", refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              conditions:
+                - evaluator: { params: [0.05], type: "gt" }
+                  operator: { type: "and" }
+                  query: { params: ["A"] }
+                  type: "query"
+              refId: C
+        for: 2m
+
+      - uid: p95-latency-high
+        title: p95 latency above SLO
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { expr: "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace=\"store-dev\"}[5m])) by (le))", refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              conditions:
+                - evaluator: { params: [1], type: "gt" }
+                  operator: { type: "and" }
+                  query: { params: ["A"] }
+                  type: "query"
+              refId: C
+        for: 2m
+
+      - uid: galera-below-three
+        title: Galera members below three
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { expr: "mysql_wsrep_cluster_size", refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              conditions:
+                - evaluator: { params: [3], type: "lt" }
+                  operator: { type: "and" }
+                  query: { params: ["A"] }
+                  type: "query"
+              refId: C
+        for: 1m
+
+      - uid: rabbitmq-backlog-dlq
+        title: RabbitMQ queue backlog or DLQ growth
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { expr: "max(rabbitmq_queue_messages_ready)", refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              conditions:
+                - evaluator: { params: [100], type: "gt" }
+                  operator: { type: "and" }
+                  query: { params: ["A"] }
+                  type: "query"
+              refId: C
+        for: 2m
+
+      - uid: redis-mongo-unavailable
+        title: Redis/MongoDB unavailable
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { expr: "min(up{job=~\"redis|mongodb\"})", refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              conditions:
+                - evaluator: { params: [1], type: "lt" }
+                  operator: { type: "and" }
+                  query: { params: ["A"] }
+                  type: "query"
+              refId: C
+        for: 1m
+
+      - uid: cpu-mem-saturation
+        title: CPU/memory saturation
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { expr: "max(rate(container_cpu_usage_seconds_total{namespace=\"store-dev\"}[5m]))", refId: A }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              conditions:
+                - evaluator: { params: [0.85], type: "gt" }
+                  operator: { type: "and" }
+                  query: { params: ["A"] }
+                  type: "query"
+              refId: C
+        for: 3m

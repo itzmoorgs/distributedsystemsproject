@@ -1,0 +1,2 @@
+# Inactive reference only; Kustomize deploys otel-collector.yaml.
+# Keep the deployment manifest as the sole source of truth.

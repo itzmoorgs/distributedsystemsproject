@@ -1,0 +1,3 @@
+node/minikube
+node/minikube-m02
+node/minikube-m03

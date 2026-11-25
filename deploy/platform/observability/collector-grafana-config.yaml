@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources-template
+  namespace: observability
+  labels:
+    grafana_datasource: "1"
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        access: proxy
+        url: http://lgtm-tempo-query-frontend.observability.svc.cluster.local:3200
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://lgtm-loki-gateway.observability.svc.cluster.local:80

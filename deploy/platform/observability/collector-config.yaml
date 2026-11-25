@@ -1,0 +1,3 @@
+# Reference notice only. This file is not applied by Kustomize.
+# The active Collector configuration is deploy/platform/observability/otel-collector.yaml.
+# Do not add a second exporter configuration here; maintain the deployment manifest as the source of truth.

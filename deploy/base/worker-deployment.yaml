@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: review-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: review-worker
+  template:
+    metadata:
+      labels:
+        app: review-worker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: review-worker:dev
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: AMQP_URL
+              valueFrom:
+                secretKeyRef:
+                  name: store-api-secrets
+                  key: AMQP_URL
+            - name: MONGO_URL
+              valueFrom:
+                secretKeyRef:
+                  name: store-api-secrets
+                  key: MONGO_URL
+            - name: MONGO_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: store-api-config
+                  key: MONGO_DB
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: store-api-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: store-api-config
+                  key: DB_PORT
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: store-api-config
+                  key: DB_NAME
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: store-api-secrets
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: store-api-secrets
+                  key: DB_PASSWORD
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: store-api-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: store-api-config
+                  key: REDIS_PORT
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: store-api-secrets
+                  key: REDIS_PASSWORD
+                  optional: true
+            - name: REDIS_PASSWORD_ENABLED
+              value: "false"
+            - name: OTEL_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: store-api-config
+                  key: OTEL_ENABLED
+            - name: OTEL_SERVICE_NAME
+              value: reviews-worker
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector.observability.svc.cluster.local:4318
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

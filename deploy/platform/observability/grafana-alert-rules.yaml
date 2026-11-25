@@ -1,0 +1,46 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: migration-smoke
+    folder: Platform alerts
+    interval: 1m
+    rules:
+      - uid: grafana-provisioning-smoke
+        title: Grafana provisioning smoke test
+        condition: A
+        for: 1m
+        noDataState: NoData
+        execErrState: Error
+        isPaused: true
+        annotations:
+          summary: Provisioned alert definition loaded; paused until a real metrics datasource exists.
+          description: This paused smoke alert validates file provisioning only and is not a production alert.
+        labels:
+          severity: info
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: "1"
+              type: math
+              refId: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasourceUid: __expr__
+              conditions:
+                - evaluator:
+                    params: [0]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+                  type: query

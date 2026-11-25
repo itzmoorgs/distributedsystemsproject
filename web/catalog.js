@@ -1,5 +1,6 @@
 const renderTrace = (listId, header) => {
   const list = document.getElementById(listId);
+  if (!list) return;
   list.replaceChildren();
   const steps = header?.split(" -> ").filter(Boolean) ?? [];
   if (steps.length === 0) {
@@ -25,6 +26,7 @@ const loadProducts = async () => {
     const products = await response.json();
     status.textContent = "";
     const list = document.getElementById("products");
+    if (!list) return;
     for (const product of products) {
       const item = document.createElement("li");
       item.textContent = `${product.name} — $${Number(product.price).toFixed(2)}`;
@@ -44,6 +46,7 @@ const loadReviews = async () => {
     const { reviews } = await response.json();
     status.textContent = reviews.length === 0 ? "No reviews yet." : "";
     const list = document.getElementById("reviews");
+    if (!list) return;
     for (const review of reviews) {
       const item = document.createElement("li");
       item.textContent = `${review.reviewer} — ${review.rating}/5: ${review.comment}`;
@@ -57,6 +60,7 @@ const loadReviews = async () => {
 const queryEndpoint = async (path, method = "GET") => {
   const status = document.getElementById("api-result-status");
   const result = document.getElementById("api-result");
+  if (!status || !result) return;
   status.textContent = "Request in progress...";
   result.textContent = "";
   try {
@@ -71,11 +75,12 @@ const queryEndpoint = async (path, method = "GET") => {
   }
 };
 
-document.getElementById("query-api").addEventListener("click", () => {
-  void queryEndpoint(document.getElementById("api-endpoint").value);
+document.getElementById("query-api")?.addEventListener("click", () => {
+  const endpoint = document.getElementById("api-endpoint");
+  if (endpoint) void queryEndpoint(endpoint.value);
 });
 
-document.getElementById("clear-cache").addEventListener("click", () => {
+document.getElementById("clear-cache")?.addEventListener("click", () => {
   void queryEndpoint("/cache/clear", "POST");
 });
 

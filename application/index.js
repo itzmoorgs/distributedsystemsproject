@@ -1,13 +1,14 @@
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { MongoClient } from "mongodb";
 import mysql from "mysql2/promise";
 import { createClient } from "redis";
+import amqp from "amqplib";
+import { context, propagation } from "@opentelemetry/api";
 
 const required = (name) => {
   const value = process.env[name];
-  if (!value) {
-    throw new Error(`Missing required environment variable: ${name}`);
-  }
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
   return value;
 };
 
@@ -18,7 +19,7 @@ const pool = mysql.createPool({
   user: required("DB_USER"),
   password: required("DB_PASSWORD"),
   waitForConnections: true,
-  connectionLimit: 10,
+  connectionLimit: Number(process.env.DB_POOL_LIMIT || 10),
 });
 
 const mongo = new MongoClient(
@@ -31,40 +32,31 @@ const mongo = new MongoClient(
     authSource: required("MONGO_DB"),
   },
 );
+
+const redisPasswordEnabled = process.env.REDIS_PASSWORD_ENABLED !== "false";
+const redisPassword = redisPasswordEnabled ? process.env.REDIS_PASSWORD : undefined;
 const redis = createClient({
   socket: {
     host: required("REDIS_HOST"),
-      port: Number(process.env.REDIS_PORT || 6379),
+    port: Number(process.env.REDIS_PORT || 6379),
   },
-  password: required("REDIS_PASSWORD"),
+  ...(redisPassword ? { password: redisPassword } : {}),
 });
 redis.on("error", (error) => console.error("Redis client error:", error));
 
+const amqpUrl = process.env.AMQP_URL;
+const cacheKey = "store:products:cheapest";
+const cacheTtlSeconds = Number(process.env.CACHE_TTL_SECONDS || 60);
+const cacheLockSeconds = Number(process.env.CACHE_LOCK_SECONDS || 10);
+const cacheWaitMilliseconds = Number(process.env.CACHE_WAIT_MILLISECONDS || 1500);
+
 class HttpError extends Error {
-  constructor(statusCode, message, trace) {
+  constructor(statusCode, message, trace = []) {
     super(message);
     this.statusCode = statusCode;
     this.trace = trace;
   }
 }
-
-const readJsonBody = async (request) => {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > 16_384) {
-      throw new HttpError(413, "Request body is too large");
-    }
-    chunks.push(chunk);
-  }
-
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    throw new HttpError(400, "Request body must be valid JSON");
-  }
-};
 
 const sendJson = (response, statusCode, payload, trace = []) => {
   response.writeHead(statusCode, {
@@ -74,11 +66,73 @@ const sendJson = (response, statusCode, payload, trace = []) => {
   response.end(JSON.stringify(payload));
 };
 
+const readJsonBody = async (request) => {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 16_384) throw new HttpError(413, "Request body is too large");
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new HttpError(400, "Request body must be valid JSON");
+  }
+};
+
 const start = async () => {
   await Promise.all([mongo.connect(), redis.connect()]);
   const reviews = mongo.db(required("MONGO_DB")).collection("product_reviews");
-    const productsCacheKey = "store:products:cheapest";
-  const cacheTtlSeconds = Number(process.env.CACHE_TTL_SECONDS || 60);
+  const rabbitConnection = amqpUrl ? await amqp.connect(amqpUrl) : null;
+  const rabbitChannel = rabbitConnection ? await rabbitConnection.createConfirmChannel() : null;
+  if (rabbitChannel) await rabbitChannel.assertExchange("store.events", "topic", { durable: true });
+
+  const loadProducts = async () => {
+    const [products] = await pool.execute(
+      "SELECT id, sku, name, description, price FROM products ORDER BY price ASC, id ASC LIMIT 10",
+    );
+    await redis.set(cacheKey, JSON.stringify(products), { EX: cacheTtlSeconds });
+    return products;
+  };
+
+  const getCachedProducts = async () => {
+    const cached = await redis.get(cacheKey);
+    if (cached) return { products: JSON.parse(cached), cache: "hit" };
+
+    const lockKey = "store:lock:products:cheapest";
+    const token = randomUUID();
+    const acquired = await redis.set(lockKey, token, { NX: true, EX: cacheLockSeconds });
+    if (acquired) {
+      try {
+        return { products: await loadProducts(), cache: "miss-refreshed" };
+      } finally {
+        const current = await redis.get(lockKey);
+        if (current === token) await redis.del(lockKey);
+      }
+    }
+
+    const deadline = Date.now() + cacheWaitMilliseconds;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const refreshed = await redis.get(cacheKey);
+      if (refreshed) return { products: JSON.parse(refreshed), cache: "miss-waited" };
+    }
+
+    if (rabbitChannel) {
+      const headers = {};
+      propagation.inject(context.active(), headers);
+      rabbitChannel.publish(
+        "store.events",
+        "catalog.refresh",
+        Buffer.from(JSON.stringify({ schemaVersion: 1, cacheKey })),
+        { persistent: true, contentType: "application/json", headers },
+      );
+      await rabbitChannel.waitForConfirms();
+    }
+    return { products: await loadProducts(), cache: "miss-timeout-refresh" };
+  };
+
   const server = createServer((request, response) => {
     const trace = [
       request.headers["x-presentation-lb"] || "presentation-lb-unknown",
@@ -89,9 +143,20 @@ const start = async () => {
     void (async () => {
       const pathname = new URL(request.url, "http://localhost").pathname;
 
+      if (request.method === "GET" && pathname === "/healthz") {
+        sendJson(response, 200, { status: "alive" }, trace);
+        return;
+      }
+
+      if (request.method === "GET" && pathname === "/readyz") {
+        await Promise.all([pool.query("SELECT 1"), mongo.db().command({ ping: 1 }), redis.ping()]);
+        sendJson(response, 200, { status: "ready" }, trace);
+        return;
+      }
+
       if (request.method === "GET" && pathname === "/health") {
         await Promise.all([pool.query("SELECT 1"), mongo.db().command({ ping: 1 }), redis.ping()]);
-        sendJson(response, 200, { status: "ok" }, [...trace, "galera1", "mongodb", "redis"]);
+        sendJson(response, 200, { status: "ok" }, [...trace, "database-proxy", "mongodb", "redis"]);
         return;
       }
 
@@ -105,115 +170,116 @@ const start = async () => {
       }
 
       if (request.method === "GET" && pathname === "/products/cheapest") {
-        trace.push("redis");
-        const cached = await redis.get(productsCacheKey);
-        if (cached) {
-          trace.push("cache hit");
-          sendJson(response, 200, JSON.parse(cached), trace);
-          return;
+        const result = await getCachedProducts();
+        sendJson(response, 200, result.products, [...trace, `redis (${result.cache})`]);
+        return;
+      }
+
+      if (request.method === "POST" && pathname === "/catalog/products") {
+        const body = await readJsonBody(request);
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          throw new HttpError(400, "Request body must be a JSON object", trace);
         }
-        trace[trace.length - 1] = "redis (cache miss)";
-        trace.push("galera1");
-        const [products] = await pool.execute(
-          "SELECT id, sku, name, description, price FROM products ORDER BY price ASC, id ASC LIMIT 10",
+        const sku = typeof body.sku === "string" ? body.sku.trim() : "";
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        const description = typeof body.description === "string" ? body.description.trim() : "";
+        const price = Number(body.price);
+        if (!sku || !name || !description || !Number.isFinite(price) || price < 0) {
+          throw new HttpError(400, "Provide sku, name, description, and a non-negative price", trace);
+        }
+        await pool.execute(
+          "INSERT INTO products (sku, name, description, price) VALUES (?, ?, ?, ?)",
+          [sku, name, description, price],
         );
-        trace.push("redis (cache write)");
-        await redis.set(productsCacheKey, JSON.stringify(products), { EX: cacheTtlSeconds });
-        sendJson(response, 200, products, trace);
+        if (rabbitChannel) {
+          const accepted = rabbitChannel.publish(
+            "store.events",
+            "catalog.changed",
+            Buffer.from(JSON.stringify({ schemaVersion: 1, sku, changedAt: new Date().toISOString() })),
+            { persistent: true, contentType: "application/json", messageId: randomUUID() },
+          );
+          if (!accepted) throw new HttpError(503, "RabbitMQ publisher buffer is full; retry request", trace);
+          await rabbitChannel.waitForConfirms();
+        } else {
+          await redis.del(cacheKey);
+        }
+        sendJson(response, 201, { sku, catalogChangedEventPublished: Boolean(rabbitChannel) }, [...trace, "database-proxy", rabbitChannel ? "rabbitmq (catalog.changed)" : "redis (catalog invalidated)"]);
         return;
       }
 
       if (request.method === "POST" && pathname === "/cache/clear") {
-        const removed = await redis.del(productsCacheKey);
-        sendJson(
-          response,
-          200,
-          { cacheKey: productsCacheKey, cacheEntryRemoved: removed === 1 },
-          [...trace, "redis (delete catalog cache)"],
-        );
+        const removed = await redis.del(cacheKey);
+        sendJson(response, 200, { cacheKey, cacheEntryRemoved: removed === 1 }, [...trace, "redis (delete catalog cache)"]);
         return;
       }
 
       const reviewMatch = pathname.match(/^\/products\/([A-Za-z0-9-]+)\/reviews$/);
       if (reviewMatch && request.method === "GET") {
-        const productSku = reviewMatch[1];
         const productReviews = await reviews
-          .find({ sku: productSku })
+          .find({ sku: reviewMatch[1] })
           .sort({ createdAt: -1 })
           .limit(50)
           .project({ _id: 0, reviewer: 1, rating: 1, comment: 1, createdAt: 1 })
           .toArray();
-        sendJson(response, 200, { sku: productSku, reviews: productReviews }, [...trace, "mongodb"]);
+        sendJson(response, 200, { sku: reviewMatch[1], reviews: productReviews }, [...trace, "mongodb"]);
         return;
       }
 
       if (reviewMatch && request.method === "POST") {
         if (!request.headers["content-type"]?.includes("application/json")) {
-          throw new HttpError(415, "Content-Type must be application/json");
+          throw new HttpError(415, "Content-Type must be application/json", trace);
         }
         const body = await readJsonBody(request);
         if (body === null || typeof body !== "object" || Array.isArray(body)) {
-          throw new HttpError(400, "Request body must be a JSON object");
+          throw new HttpError(400, "Request body must be a JSON object", trace);
         }
         const reviewer = typeof body.reviewer === "string" ? body.reviewer.trim() : "";
         const comment = typeof body.comment === "string" ? body.comment.trim() : "";
-        if (
-          reviewer.length < 1 ||
-          reviewer.length > 80 ||
-          !Number.isInteger(body.rating) ||
-          body.rating < 1 ||
-          body.rating > 5 ||
-          comment.length < 1 ||
-          comment.length > 1000
-        ) {
-          throw new HttpError(400, "Provide reviewer, rating (1-5), and comment within the allowed lengths");
+        if (reviewer.length < 1 || reviewer.length > 80 || !Number.isInteger(body.rating) || body.rating < 1 || body.rating > 5 || comment.length < 1 || comment.length > 1000) {
+          throw new HttpError(400, "Provide reviewer, rating (1-5), and comment within the allowed lengths", trace);
         }
-        trace.push("galera1 (product lookup)");
-        const [matches] = await pool.execute("SELECT 1 FROM products WHERE sku = ? LIMIT 1", [
-          reviewMatch[1],
-        ]);
-        if (matches.length === 0) {
-          throw new HttpError(404, "Product not found", trace);
+        const [matches] = await pool.execute("SELECT 1 FROM products WHERE sku = ? LIMIT 1", [reviewMatch[1]]);
+        if (matches.length === 0) throw new HttpError(404, "Product not found", trace);
+
+        const review = { sku: reviewMatch[1], reviewer, rating: body.rating, comment, createdAt: new Date() };
+        if (rabbitChannel) {
+          const idempotencyKey = request.headers["idempotency-key"] || randomUUID();
+          const headers = {};
+          propagation.inject(context.active(), headers);
+          const accepted = rabbitChannel.publish(
+            "store.events",
+            "reviews.created",
+            Buffer.from(JSON.stringify({ schemaVersion: 1, idempotencyKey, review })),
+            { persistent: true, contentType: "application/json", messageId: idempotencyKey, headers },
+          );
+          if (!accepted) throw new HttpError(503, "RabbitMQ publisher buffer is full; retry request", trace);
+          await rabbitChannel.waitForConfirms();
+          sendJson(response, 202, { queued: true, idempotencyKey, ...review }, [...trace, "rabbitmq (reviews.created)"]);
+          return;
         }
-        const review = {
-          sku: reviewMatch[1],
-          reviewer,
-          rating: body.rating,
-          comment,
-          createdAt: new Date(),
-        };
-        const result = await reviews.insertOne(review);
-        sendJson(response, 201, { id: result.insertedId.toString(), ...review }, [...trace, "mongodb (insert review)"]);
+        const inserted = await reviews.insertOne(review);
+        sendJson(response, 201, { id: inserted.insertedId.toString(), ...review }, [...trace, "mongodb (insert review)"]);
         return;
       }
 
       sendJson(response, 404, { error: "Not found" }, trace);
     })().catch((error) => {
-      if (!(error instanceof HttpError)) {
-        console.error("Request failed:", error);
-      }
-      if (response.headersSent) {
-        response.destroy();
-        return;
-      }
-      sendJson(
-        response,
-        error instanceof HttpError ? error.statusCode : 503,
-        { error: error instanceof HttpError ? error.message : "Service temporarily unavailable" },
-        error instanceof HttpError && error.trace ? error.trace : trace,
-      );
+      console.error("Request failed:", error);
+      if (response.headersSent) return response.destroy();
+      sendJson(response, error instanceof HttpError ? error.statusCode : 503, {
+        error: error instanceof HttpError ? error.message : "Service temporarily unavailable",
+      }, error instanceof HttpError ? error.trace : trace);
     });
   });
 
-  server.listen(8080, "0.0.0.0", () => {
-    console.log("Store catalog API listening on port 8080");
+  server.listen(Number(process.env.PORT || 8080), "0.0.0.0", () => {
+    console.log(`Store catalog API listening on port ${process.env.PORT || 8080}`);
   });
 
-  const shutdown = () => {
-    server.close(() => {
-      void Promise.all([pool.end(), mongo.close(), redis.quit()]).then(() => process.exit(0));
-    });
-  };
+  const shutdown = () => server.close(() => {
+    void Promise.all([pool.end(), mongo.close(), redis.quit(), rabbitConnection?.close()])
+      .finally(() => process.exit(0));
+  });
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 };

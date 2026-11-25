@@ -1,0 +1,12 @@
+# Reference copy of the dashboard provider configuration used in
+# deploy/platform/observability/values-lgtm.yaml.
+apiVersion: 1
+providers:
+  - name: distributed-three-tier
+    orgId: 1
+    folder: Distributed system
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards/distributed-three-tier
