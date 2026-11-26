@@ -1,0 +1,11 @@
+# Local Minikube-only alias so existing Wazuh PVC templates can bind.
+# Minikube's default provisioner is k8s.io/minikube-hostpath; this does not
+# provide durable or replicated production storage.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: wazuh-storage
+provisioner: k8s.io/minikube-hostpath
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+allowVolumeExpansion: false

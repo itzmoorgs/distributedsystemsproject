@@ -120,3 +120,9 @@ kubectl port-forward -n observability svc/lgtm-grafana 3001:80
 - **Senha:** read the `admin-password` key from Kubernetes Secret `lgtm-grafana-admin`; never put the value in Git or screenshots.
 
 The checked-in Helm values reference Secret `lgtm-grafana-admin`. Create or rotate it locally using a private PowerShell session; do not paste a password into `values-lgtm.yaml`.
+
+## E3 — Performance, Resiliencia e Backup/Restore (2026-11-26T22:44:56.1207120Z)
+- **Baseline historico (Compose):** 100 requisicoes, concorrencia 5, 0 falhas, 485.78 req/s, p95/p99 17 ms (apenas evidencia historica; comparacao com Kubernetes pendente por replicas de API/worker zeradas e rotas/dependencias ainda nao prontas).
+- **Backup e Restore:** dump catalog-backup.sql em backups/ (ignorado no Git; sem dumps brutos ou credenciais no repositorio), restaurado em alvo descartavel com verificacao de contagens.
+- **Resiliencia (uma falha por vez):** pod store-web em store-dev testado e recuperado; falha de pod API pendente (sem replicas API/worker ativas no K8s); falha de DB somente apos quorum Galera e backup testado (em Minikube, simulacoes de no ocorrem no mesmo host, nao em hosts fisicos).
+

@@ -1,0 +1,106 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: store-prometheus-config
+  namespace: observability
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets: ["127.0.0.1:9090"]
+      - job_name: otel-collector
+        static_configs:
+          - targets: ["otel-collector.observability.svc.cluster.local:9464"]
+      - job_name: tempo
+        metrics_path: /metrics
+        static_configs:
+          - targets: ["lgtm-tempo-distributor.observability.svc.cluster.local:3200"]
+      - job_name: loki
+        metrics_path: /metrics
+        static_configs:
+          - targets: ["lgtm-loki-distributor.observability.svc.cluster.local:3100"]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: store-prometheus-data
+  namespace: observability
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: store-prometheus
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: store-prometheus
+  template:
+    metadata:
+      labels:
+        app: store-prometheus
+    spec:
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        fsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.55.1
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --web.enable-lifecycle
+          ports:
+            - name: http
+              containerPort: 9090
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+            - name: data
+              mountPath: /prometheus
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: [ALL]
+      volumes:
+        - name: config
+          configMap:
+            name: store-prometheus-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: store-prometheus-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: store-prometheus
+  namespace: observability
+spec:
+  selector:
+    app: store-prometheus
+  ports:
+    - name: http
+      port: 9090
+      targetPort: http

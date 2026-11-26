@@ -5,3 +5,13 @@ resources:
   - namespace.yaml
   - otel-collector.yaml
   - grafana-provisioning-configmaps.yaml
+  - prometheus.yaml
+configMapGenerator:
+  - name: grafana-dashboard-store-overview
+    namespace: observability
+    files:
+      - store-overview.json=grafana-dashboard-store-overview.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

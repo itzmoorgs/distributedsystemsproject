@@ -20,6 +20,14 @@ grafana:
           access: proxy
           url: http://lgtm-tempo-query-frontend.observability.svc.cluster.local:3200
           isDefault: false
+        - name: Local Prometheus
+          uid: prometheus
+          type: prometheus
+          access: proxy
+          url: http://store-prometheus.observability.svc.cluster.local:9090
+          isDefault: true
+          jsonData:
+            timeInterval: 15s
   dashboardProviders:
     dashboardproviders.yaml:
       apiVersion: 1
