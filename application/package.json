@@ -24,6 +24,8 @@
   "overrides": {
     "brace-expansion": "^2.1.5",
     "ip-address": "^10.3.1",
-    "picomatch": "^4.0.4"
+    "picomatch": "^4.0.4",
+    "pacote": ">=21.5.1",
+    "sigstore": ">=4.1.1"
   }
 }
