@@ -1,0 +1,11 @@
+﻿timestamp_start_utc=2026-11-26T22:38:34.2132608Z
+timestamp_end_utc=2026-11-26T22:39:53.1908742Z
+target=<URL_DO_K8S>
+requests=100
+concurrency=5
+duration_sec=78.977
+success=0
+failures=100
+rps=1.27
+p95_ms=1160.5
+p99_ms=1176.23

@@ -1,0 +1,10 @@
+﻿timestamp_utc=2026-11-26T22:20:39.7593536Z
+source=historical_compose_baseline
+target=http://localhost/ (historical Compose)
+requests=100
+concurrency=5
+failures=0
+rps=485.78
+p95_ms=17
+p99_ms=17
+note=Historical evidence only. Kubernetes comparison pending until API/worker replicas > 0 and routes/dependencies pass.

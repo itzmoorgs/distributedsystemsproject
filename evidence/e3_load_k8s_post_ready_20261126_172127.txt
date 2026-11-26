@@ -1,0 +1,11 @@
+﻿timestamp_start_utc=2026-11-26T22:21:27.3652520Z
+timestamp_end_utc=2026-11-26T22:21:27.6609462Z
+target=http://localhost/api/healthz
+requests=100
+concurrency=5
+duration_sec=0.292
+success=0
+failures=100
+rps=342.53
+p95_ms=0
+p99_ms=0

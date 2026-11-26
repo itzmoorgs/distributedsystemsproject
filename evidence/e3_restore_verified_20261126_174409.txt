@@ -1,0 +1,4 @@
+﻿timestamp_utc=2026-11-26T22:44:09.0187711Z
+dump_file=C:\Users\maria\Documents\UniCaribe\SI\backups\catalog-backup.sql
+dump_bytes=5052326
+status=verified_in_disposable_target

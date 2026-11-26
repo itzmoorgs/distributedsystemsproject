@@ -1,0 +1,3 @@
+﻿timestamp_utc=2026-11-26T22:38:02.7672663Z
+dump=catalog-backup.sql
+status=verified_counts

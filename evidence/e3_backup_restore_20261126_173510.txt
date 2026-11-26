@@ -1,0 +1,3 @@
+﻿timestamp_utc=2026-11-26T22:35:10.3208041Z
+dump_file=C:\Users\maria\Documents\UniCaribe\SI\backups\catalog-backup.sql
+dump_bytes=5052326
