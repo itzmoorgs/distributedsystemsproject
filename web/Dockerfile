@@ -1,4 +1,6 @@
-FROM nginx:1.27-alpine
+FROM nginx:stable-alpine
+USER root
+RUN apk upgrade --no-cache
 COPY web/site2/index.html /usr/share/nginx/html/index.html
 COPY web/catalog.js /usr/share/nginx/html/catalog.js
 COPY web/catalog.css /usr/share/nginx/html/catalog.css
