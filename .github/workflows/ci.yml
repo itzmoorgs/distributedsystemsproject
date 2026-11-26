@@ -1,4 +1,4 @@
-name: ci
+﻿name: ci
 
 on:
   pull_request:
@@ -72,7 +72,7 @@ jobs:
           terraform validate
 
       - name: Scan API image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@master
         with:
           image-ref: store-api:${{ github.sha }}
           format: table
@@ -81,7 +81,7 @@ jobs:
           severity: CRITICAL,HIGH
 
       - name: Scan web image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@master
         with:
           image-ref: store-web:${{ github.sha }}
           format: table
@@ -90,7 +90,7 @@ jobs:
           severity: CRITICAL,HIGH
 
       - name: Scan worker image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@master
         with:
           image-ref: review-worker:${{ github.sha }}
           format: table
